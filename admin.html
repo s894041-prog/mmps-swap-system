@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>馬鳴國小 調課系統（教學組查詢／核可）</title>
+<style>
+  :root { --blue:#2e6da4; --bg:#f4f6f8; --ok:#2e7d32; --warn:#b26a00; --bad:#c62828; }
+  * { box-sizing: border-box; }
+  body { font-family: "微軟正黑體", "PingFang TC", sans-serif; margin:0; background:var(--bg); color:#222; }
+  header { background:#1f3a5f; color:#fff; padding:16px 20px; }
+  header h1 { margin:0; font-size:1.25rem; }
+  main { max-width:980px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:10px; padding:16px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  label { display:block; font-size:.8rem; color:#555; margin:8px 0 4px; }
+  select, input[type=text], input[type=date] { width:100%; padding:8px; border:1px solid #ccc; border-radius:6px; font-size:.95rem; }
+  .filters { display:flex; flex-wrap:wrap; gap:12px; }
+  .filters > div { flex:1; min-width:140px; }
+  button.primary { background:var(--blue); color:#fff; border:none; padding:10px 18px; border-radius:8px; font-size:.95rem; cursor:pointer; }
+  button.small { padding:6px 10px; border-radius:6px; border:none; font-size:.82rem; cursor:pointer; margin-right:4px; }
+  button.approve { background:var(--ok); color:#fff; }
+  button.ghost { background:none; border:1px solid #999; color:#555; }
+  table { width:100%; border-collapse:collapse; font-size:.86rem; margin-top:14px; }
+  th, td { border-bottom:1px solid #eee; padding:8px 6px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; }
+  .status { display:inline-block; padding:2px 8px; border-radius:12px; font-size:.75rem; color:#fff; }
+  .status-pendingB { background:var(--warn); }
+  .status-pendingApproval { background:#6a5acd; }
+  .status-approved { background:var(--ok); }
+  .status-rejected { background:var(--bad); }
+  .toolbar { display:flex; justify-content:space-between; align-items:center; }
+  .settings-btn { background:none; border:1px solid rgba(255,255,255,.6); color:#fff; padding:6px 10px; border-radius:6px; font-size:.78rem; cursor:pointer; }
+  .empty { color:#999; padding:14px 0; }
+  @media print {
+    header, .no-print { display:none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="toolbar">
+    <h1>調課紀錄（教學組查詢／核可）</h1>
+    <button class="settings-btn" onclick="setGasUrlPrompt()">設定雲端資料庫 URL</button>
+  </div>
+</header>
+<main>
+  <div class="card no-print">
+    <label>核可人（你的名字，核可時會記錄）</label>
+    <input type="text" id="approverName" placeholder="例：蔡志益" />
+
+    <div class="filters" style="margin-top:10px;">
+      <div>
+        <label>老師（發起或對象任一方符合即顯示）</label>
+        <select id="filterTeacher"></select>
+      </div>
+      <div>
+        <label>狀態</label>
+        <select id="filterStatus">
+          <option value="">全部</option>
+          <option value="待乙老師同意">待乙老師同意</option>
+          <option value="待教學組核可">待教學組核可</option>
+          <option value="已核可">已核可</option>
+          <option value="乙老師婉拒">乙老師婉拒</option>
+        </select>
+      </div>
+      <div><label>起始日期</label><input type="date" id="filterFrom" /></div>
+      <div><label>結束日期</label><input type="date" id="filterTo" /></div>
+    </div>
+    <button class="primary" style="margin-top:12px;" onclick="search()">查詢</button>
+    <button class="small ghost" style="margin-top:12px;" onclick="resetFilters()">清除篩選</button>
+  </div>
+
+  <div class="card">
+    <div class="toolbar no-print">
+      <h3 style="margin:0;">查詢結果（<span id="countText">0</span> 筆）</h3>
+      <button class="small ghost" onclick="window.print()">列印這份清單</button>
+    </div>
+    <div id="resultWrap"></div>
+  </div>
+</main>
+
+<script src="data.js"></script>
+<script>
+function statusClass(status) {
+  if (status === "待乙老師同意") return "status-pendingB";
+  if (status === "待教學組核可") return "status-pendingApproval";
+  if (status === "已核可") return "status-approved";
+  return "status-rejected";
+}
+
+function init() {
+  fillSelect(document.getElementById("filterTeacher"), TEACHERS, "全部老師");
+  const savedApprover = localStorage.getItem("mmps_swap_approver");
+  if (savedApprover) document.getElementById("approverName").value = savedApprover;
+  document.getElementById("approverName").addEventListener("change", (e) => {
+    localStorage.setItem("mmps_swap_approver", e.target.value);
+  });
+  search();
+}
+
+function resetFilters() {
+  document.getElementById("filterTeacher").value = "";
+  document.getElementById("filterStatus").value = "";
+  document.getElementById("filterFrom").value = "";
+  document.getElementById("filterTo").value = "";
+  search();
+}
+
+async function search() {
+  const params = {};
+  const teacher = document.getElementById("filterTeacher").value;
+  const status = document.getElementById("filterStatus").value;
+  const from = document.getElementById("filterFrom").value;
+  const to = document.getElementById("filterTo").value;
+  if (teacher) params.teacher = teacher;
+  if (status) params.status = status;
+  if (from) params.dateFrom = from;
+  if (to) params.dateTo = to;
+
+  const wrap = document.getElementById("resultWrap");
+  wrap.innerHTML = '<div class="empty">查詢中...</div>';
+  let res;
+  try {
+    res = await gasGet("list", params);
+  } catch (err) {
+    wrap.innerHTML = '<div class="empty">查詢失敗，請確認雲端資料庫 URL。</div>';
+    return;
+  }
+  if (!res.ok) {
+    wrap.innerHTML = '<div class="empty">查詢失敗：' + res.error + '</div>';
+    return;
+  }
+  document.getElementById("countText").textContent = res.records.length;
+  if (res.records.length === 0) {
+    wrap.innerHTML = '<div class="empty">沒有符合條件的紀錄。</div>';
+    return;
+  }
+  const table = document.createElement("table");
+  table.innerHTML = `
+    <thead><tr>
+      <th>建立時間</th><th>發起老師</th><th>對調內容</th><th>對象老師</th>
+      <th>日期說明 / 原因</th><th>狀態</th><th>核可人 / 時間</th><th class="no-print">操作</th>
+    </tr></thead>
+    <tbody></tbody>
+  `;
+  const tbody = table.querySelector("tbody");
+  res.records.forEach((rec) => {
+    const tr = document.createElement("tr");
+    const created = rec["建立時間"] ? new Date(rec["建立時間"]).toLocaleString("zh-TW") : "";
+    const approvedAt = rec["核可時間"] ? new Date(rec["核可時間"]).toLocaleString("zh-TW") : "";
+    tr.innerHTML = `
+      <td>${created}</td>
+      <td>${rec["發起老師"]}<br><small>${rec["發起老師星期"]} ${rec["發起老師節次"]}<br>${rec["發起老師科目班級"] || ""}</small></td>
+      <td>↔</td>
+      <td>${rec["對象老師"]}<br><small>${rec["對象老師星期"]} ${rec["對象老師節次"]}<br>${rec["對象老師科目班級"] || ""}</small></td>
+      <td>${rec["調課日期說明"] || ""}${rec["原因"] ? ("<br>原因：" + rec["原因"]) : ""}</td>
+      <td><span class="status ${statusClass(rec["狀態"])}">${rec["狀態"]}</span></td>
+      <td>${rec["核可人"] || ""}${approvedAt ? ("<br>" + approvedAt) : ""}</td>
+      <td class="no-print"></td>
+    `;
+    const opCell = tr.lastElementChild;
+    if (rec["狀態"] === "待教學組核可") {
+      const btn = document.createElement("button");
+      btn.className = "small approve";
+      btn.textContent = "核可";
+      btn.onclick = () => approve(rec["ID"]);
+      opCell.appendChild(btn);
+    }
+    const printBtn = document.createElement("button");
+    printBtn.className = "small ghost";
+    printBtn.textContent = "列印單張";
+    printBtn.onclick = () => alert("列印格式尚未設定，等紙本單子格式確定後補上這個功能。");
+    opCell.appendChild(printBtn);
+    tbody.appendChild(tr);
+  });
+  wrap.innerHTML = "";
+  wrap.appendChild(table);
+}
+
+async function approve(id) {
+  const approver = document.getElementById("approverName").value.trim();
+  if (!approver) { alert("請先填寫核可人姓名。"); return; }
+  if (!confirm("確定要核可這筆調課嗎？")) return;
+  const res = await gasPost("approve", { id, approver });
+  if (res.ok) { search(); } else { alert("核可失敗：" + res.error); }
+}
+
+init();
+</script>
+</body>
+</html>

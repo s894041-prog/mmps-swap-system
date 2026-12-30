@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>馬鳴國小 調課系統（教師端）</title>
+<style>
+  :root { --blue:#2e6da4; --bg:#f4f6f8; --ok:#2e7d32; --warn:#b26a00; --bad:#c62828; }
+  * { box-sizing: border-box; }
+  body { font-family: "微軟正黑體", "PingFang TC", sans-serif; margin:0; background:var(--bg); color:#222; }
+  header { background:var(--blue); color:#fff; padding:16px 20px; }
+  header h1 { margin:0; font-size:1.25rem; }
+  header p { margin:4px 0 0; font-size:.85rem; opacity:.9; }
+  main { max-width:760px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:10px; padding:16px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  label { display:block; font-size:.85rem; color:#555; margin:10px 0 4px; }
+  select, input[type=text] { width:100%; padding:10px; border:1px solid #ccc; border-radius:6px; font-size:1rem; }
+  .row2 { display:flex; gap:10px; }
+  .row2 > div { flex:1; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tab-btn { flex:1; padding:10px; border:1px solid var(--blue); background:#fff; color:var(--blue); border-radius:8px; cursor:pointer; font-size:.95rem; }
+  .tab-btn.active { background:var(--blue); color:#fff; }
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; }
+  button.primary { background:var(--blue); color:#fff; border:none; padding:12px; border-radius:8px; width:100%; font-size:1rem; margin-top:14px; cursor:pointer; }
+  button.small { padding:6px 12px; border-radius:6px; border:none; font-size:.85rem; cursor:pointer; margin-right:6px; }
+  button.agree { background:var(--ok); color:#fff; }
+  button.reject { background:var(--bad); color:#fff; }
+  button.ghost { background:none; border:1px solid #999; color:#555; }
+  .rec { border:1px solid #e0e0e0; border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:.9rem; }
+  .rec .status { display:inline-block; padding:2px 8px; border-radius:12px; font-size:.78rem; color:#fff; margin-bottom:6px; }
+  .status-pendingB { background:var(--warn); }
+  .status-pendingApproval { background:#6a5acd; }
+  .status-approved { background:var(--ok); }
+  .status-rejected { background:var(--bad); }
+  .empty { color:#999; font-size:.9rem; padding:10px 0; }
+  .toolbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .settings-btn { background:none; border:1px solid rgba(255,255,255,.6); color:#fff; padding:6px 10px; border-radius:6px; font-size:.78rem; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div class="toolbar">
+    <div>
+      <h1>調課系統（教師端）</h1>
+      <p>發起調課、確認同意、查看進度</p>
+    </div>
+    <button class="settings-btn" onclick="setGasUrlPrompt()">設定雲端資料庫 URL</button>
+  </div>
+</header>
+<main>
+  <div class="card">
+    <label>我是（選自己的名字）</label>
+    <select id="meSelect"></select>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="create">發起調課</button>
+    <button class="tab-btn" data-tab="mine">我的調課</button>
+  </div>
+
+  <div class="tab-panel active" id="panel-create">
+    <div class="card">
+      <h3>我讓出的課</h3>
+      <div class="row2">
+        <div><label>星期</label><select id="fromWeekday"></select></div>
+        <div><label>節次</label><select id="fromPeriod"></select></div>
+      </div>
+      <label>科目 / 班級（選填）</label>
+      <input type="text" id="fromSubjectClass" placeholder="例：三年甲班 國語" />
+
+      <h3 style="margin-top:20px;">要跟誰調、對調哪一節</h3>
+      <label>對象老師</label>
+      <select id="toTeacher"></select>
+      <div class="row2">
+        <div><label>星期</label><select id="toWeekday"></select></div>
+        <div><label>節次</label><select id="toPeriod"></select></div>
+      </div>
+      <label>科目 / 班級（選填）</label>
+      <input type="text" id="toSubjectClass" placeholder="例：三年甲班 國語" />
+
+      <label>調課日期說明（選填，例：12/5(五) 與 12/8(一) 互換）</label>
+      <input type="text" id="dateNote" placeholder="說明實際對調的日期" />
+
+      <label>原因</label>
+      <input type="text" id="reason" placeholder="例：對方老師當日請假" />
+
+      <label>備註（選填）</label>
+      <input type="text" id="note" />
+
+      <button class="primary" onclick="submitCreate()">送出調課申請</button>
+      <div id="createMsg" style="margin-top:10px; font-size:.9rem;"></div>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-mine">
+    <div class="card">
+      <div class="toolbar">
+        <h3 style="margin:0;">待我同意</h3>
+        <button class="small ghost" onclick="loadMine()">重新整理</button>
+      </div>
+      <div id="listPendingMe"></div>
+    </div>
+    <div class="card">
+      <h3>我發起、等待對方或教學組</h3>
+      <div id="listMyRequests"></div>
+    </div>
+    <div class="card">
+      <h3>已核可</h3>
+      <div id="listApproved"></div>
+    </div>
+    <div class="card">
+      <h3>其他紀錄（婉拒等）</h3>
+      <div id="listOthers"></div>
+    </div>
+  </div>
+</main>
+
+<script src="data.js"></script>
+<script>
+function me() { return document.getElementById("meSelect").value; }
+
+function init() {
+  fillSelect(document.getElementById("meSelect"), TEACHERS, "請選擇...");
+  fillSelect(document.getElementById("toTeacher"), TEACHERS, "請選擇...");
+  fillSelect(document.getElementById("fromWeekday"), WEEKDAYS, "請選擇...");
+  fillSelect(document.getElementById("toWeekday"), WEEKDAYS, "請選擇...");
+  const periodNames = PERIODS.map(p => p.name + "（" + p.time + "）");
+  fillSelect(document.getElementById("fromPeriod"), periodNames, "請選擇...");
+  fillSelect(document.getElementById("toPeriod"), periodNames, "請選擇...");
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+      if (btn.dataset.tab === "mine") loadMine();
+    });
+  });
+
+  const savedMe = localStorage.getItem("mmps_swap_me");
+  if (savedMe) document.getElementById("meSelect").value = savedMe;
+  document.getElementById("meSelect").addEventListener("change", (e) => {
+    localStorage.setItem("mmps_swap_me", e.target.value);
+  });
+}
+
+async function submitCreate() {
+  const msg = document.getElementById("createMsg");
+  if (!me()) { msg.textContent = "請先選擇「我是」哪位老師。"; return; }
+  const toTeacher = document.getElementById("toTeacher").value;
+  if (!toTeacher) { msg.textContent = "請選擇對象老師。"; return; }
+  if (toTeacher === me()) { msg.textContent = "對象老師不能跟自己相同。"; return; }
+  const payload = {
+    fromTeacher: me(),
+    fromWeekday: document.getElementById("fromWeekday").value,
+    fromPeriod: document.getElementById("fromPeriod").value,
+    fromSubjectClass: document.getElementById("fromSubjectClass").value,
+    toTeacher: toTeacher,
+    toWeekday: document.getElementById("toWeekday").value,
+    toPeriod: document.getElementById("toPeriod").value,
+    toSubjectClass: document.getElementById("toSubjectClass").value,
+    dateNote: document.getElementById("dateNote").value,
+    reason: document.getElementById("reason").value,
+    note: document.getElementById("note").value,
+  };
+  if (!payload.fromWeekday || !payload.fromPeriod || !payload.toWeekday || !payload.toPeriod) {
+    msg.textContent = "請把星期、節次都選好。"; return;
+  }
+  msg.textContent = "送出中...";
+  try {
+    const res = await gasPost("create", payload);
+    if (res.ok) {
+      msg.textContent = "已送出，等待「" + toTeacher + "」老師確認同意。";
+    } else {
+      msg.textContent = "送出失敗：" + res.error;
+    }
+  } catch (err) {
+    msg.textContent = "送出失敗，請確認雲端資料庫 URL 是否設定正確。";
+  }
+}
+
+function statusClass(status) {
+  if (status === "待乙老師同意") return "status-pendingB";
+  if (status === "待教學組核可") return "status-pendingApproval";
+  if (status === "已核可") return "status-approved";
+  return "status-rejected";
+}
+
+function recordLine(rec) {
+  return rec["發起老師"] + "（" + rec["發起老師星期"] + " " + rec["發起老師節次"] + "）"
+    + " ↔ " + rec["對象老師"] + "（" + rec["對象老師星期"] + " " + rec["對象老師節次"] + "）";
+}
+
+function renderRecord(rec, opts) {
+  const div = document.createElement("div");
+  div.className = "rec";
+  const dateNote = rec["調課日期說明"] ? ("<div>日期說明：" + rec["調課日期說明"] + "</div>") : "";
+  const reason = rec["原因"] ? ("<div>原因：" + rec["原因"] + "</div>") : "";
+  div.innerHTML = `
+    <span class="status ${statusClass(rec["狀態"])}">${rec["狀態"]}</span>
+    <div>${recordLine(rec)}</div>
+    ${dateNote}${reason}
+  `;
+  if (opts && opts.showRespond) {
+    const btnWrap = document.createElement("div");
+    btnWrap.style.marginTop = "8px";
+    const agreeBtn = document.createElement("button");
+    agreeBtn.className = "small agree"; agreeBtn.textContent = "我同意";
+    agreeBtn.onclick = () => respond(rec["ID"], "agree");
+    const rejectBtn = document.createElement("button");
+    rejectBtn.className = "small reject"; rejectBtn.textContent = "婉拒";
+    rejectBtn.onclick = () => respond(rec["ID"], "reject");
+    btnWrap.appendChild(agreeBtn); btnWrap.appendChild(rejectBtn);
+    div.appendChild(btnWrap);
+  }
+  return div;
+}
+
+async function respond(id, decision) {
+  if (decision === "reject" && !confirm("確定要婉拒這筆調課申請嗎？")) return;
+  const res = await gasPost("respond", { id, decision, teacher: me() });
+  if (res.ok) { loadMine(); } else { alert("操作失敗：" + res.error); }
+}
+
+async function loadMine() {
+  if (!me()) { return; }
+  const res = await gasGet("list", { teacher: me() });
+  const pendingMe = document.getElementById("listPendingMe");
+  const myReq = document.getElementById("listMyRequests");
+  const approved = document.getElementById("listApproved");
+  const others = document.getElementById("listOthers");
+  [pendingMe, myReq, approved, others].forEach(el => el.innerHTML = "");
+  if (!res.ok) { pendingMe.innerHTML = '<div class="empty">讀取失敗，請確認雲端資料庫 URL。</div>'; return; }
+
+  let hasPendingMe = false, hasMyReq = false, hasApproved = false, hasOthers = false;
+  res.records.forEach((rec) => {
+    if (rec["狀態"] === "待乙老師同意" && rec["對象老師"] === me()) {
+      pendingMe.appendChild(renderRecord(rec, { showRespond: true })); hasPendingMe = true;
+    } else if (rec["發起老師"] === me() && (rec["狀態"] === "待乙老師同意" || rec["狀態"] === "待教學組核可")) {
+      myReq.appendChild(renderRecord(rec)); hasMyReq = true;
+    } else if (rec["狀態"] === "已核可") {
+      approved.appendChild(renderRecord(rec)); hasApproved = true;
+    } else {
+      others.appendChild(renderRecord(rec)); hasOthers = true;
+    }
+  });
+  if (!hasPendingMe) pendingMe.innerHTML = '<div class="empty">目前沒有待你同意的調課。</div>';
+  if (!hasMyReq) myReq.innerHTML = '<div class="empty">沒有進行中的申請。</div>';
+  if (!hasApproved) approved.innerHTML = '<div class="empty">尚無已核可的紀錄。</div>';
+  if (!hasOthers) others.innerHTML = '<div class="empty">無。</div>';
+}
+
+init();
+</script>
+</body>
+</html>
