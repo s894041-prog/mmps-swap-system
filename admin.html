@@ -91,7 +91,7 @@ function statusClass(status) {
 function init() {
   fillSelect(document.getElementById("filterTeacher"), TEACHERS, "全部老師");
   const savedApprover = localStorage.getItem("mmps_swap_approver");
-  if (savedApprover) document.getElementById("approverName").value = savedApprover;
+  document.getElementById("approverName").value = savedApprover || "蔡志益";
   document.getElementById("approverName").addEventListener("change", (e) => {
     localStorage.setItem("mmps_swap_approver", e.target.value);
   });
