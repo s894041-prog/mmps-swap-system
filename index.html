@@ -45,7 +45,6 @@
       <h1>調課系統（教師端）</h1>
       <p>發起調課、確認同意、查看進度</p>
     </div>
-    <button class="settings-btn" onclick="setGasUrlPrompt()">設定雲端資料庫 URL</button>
   </div>
 </header>
 <main>
@@ -197,7 +196,7 @@ async function submitCreate() {
 
 function statusClass(status) {
   if (status === "待乙老師同意") return "status-pendingB";
-  if (status === "待教學組核可") return "status-pendingApproval";
+  if (status === "待教學組核可" || status === "待教務主任核可") return "status-pendingApproval";
   if (status === "已核可") return "status-approved";
   return "status-rejected";
 }
@@ -252,7 +251,7 @@ async function loadMine() {
   res.records.forEach((rec) => {
     if (rec["狀態"] === "待乙老師同意" && rec["對象老師"] === me()) {
       pendingMe.appendChild(renderRecord(rec, { showRespond: true })); hasPendingMe = true;
-    } else if (rec["發起老師"] === me() && (rec["狀態"] === "待乙老師同意" || rec["狀態"] === "待教學組核可")) {
+    } else if (rec["發起老師"] === me() && (rec["狀態"] === "待乙老師同意" || rec["狀態"] === "待教學組核可" || rec["狀態"] === "待教務主任核可")) {
       myReq.appendChild(renderRecord(rec)); hasMyReq = true;
     } else if (rec["狀態"] === "已核可") {
       approved.appendChild(renderRecord(rec)); hasApproved = true;

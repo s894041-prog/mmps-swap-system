@@ -26,8 +26,10 @@
   .status { display:inline-block; padding:2px 8px; border-radius:12px; font-size:.75rem; color:#fff; }
   .status-pendingB { background:var(--warn); }
   .status-pendingApproval { background:#6a5acd; }
+  .status-pendingDirector { background:#b5541f; }
   .status-approved { background:var(--ok); }
   .status-rejected { background:var(--bad); }
+  button.director { background:#b5541f; color:#fff; }
   .toolbar { display:flex; justify-content:space-between; align-items:center; }
   .settings-btn { background:none; border:1px solid rgba(255,255,255,.6); color:#fff; padding:6px 10px; border-radius:6px; font-size:.78rem; cursor:pointer; }
   .empty { color:#999; padding:14px 0; }
@@ -40,7 +42,7 @@
 <header>
   <div class="toolbar">
     <h1>調課紀錄（教學組查詢／核可）</h1>
-    <button class="settings-btn" onclick="setGasUrlPrompt()">設定雲端資料庫 URL</button>
+    <button class="settings-btn no-print" onclick="setGasUrlPrompt()">設定雲端資料庫 URL</button>
   </div>
 </header>
 <main>
@@ -59,6 +61,7 @@
           <option value="">全部</option>
           <option value="待乙老師同意">待乙老師同意</option>
           <option value="待教學組核可">待教學組核可</option>
+          <option value="待教務主任核可">待教務主任核可</option>
           <option value="已核可">已核可</option>
           <option value="乙老師婉拒">乙老師婉拒</option>
         </select>
@@ -84,6 +87,7 @@
 function statusClass(status) {
   if (status === "待乙老師同意") return "status-pendingB";
   if (status === "待教學組核可") return "status-pendingApproval";
+  if (status === "待教務主任核可") return "status-pendingDirector";
   if (status === "已核可") return "status-approved";
   return "status-rejected";
 }
@@ -139,7 +143,7 @@ async function search() {
   table.innerHTML = `
     <thead><tr>
       <th>建立時間</th><th>發起老師</th><th>對調內容</th><th>對象老師</th>
-      <th>日期說明 / 原因</th><th>狀態</th><th>核可人 / 時間</th><th class="no-print">操作</th>
+      <th>日期說明 / 原因</th><th>狀態</th><th>教學組核可</th><th>主任核可</th><th class="no-print">操作</th>
     </tr></thead>
     <tbody></tbody>
   `;
@@ -148,6 +152,7 @@ async function search() {
     const tr = document.createElement("tr");
     const created = rec["建立時間"] ? new Date(rec["建立時間"]).toLocaleString("zh-TW") : "";
     const approvedAt = rec["核可時間"] ? new Date(rec["核可時間"]).toLocaleString("zh-TW") : "";
+    const directorAt = rec["主任核可時間"] ? new Date(rec["主任核可時間"]).toLocaleString("zh-TW") : "";
     tr.innerHTML = `
       <td>${created}</td>
       <td>${rec["發起老師"]}<br><small>${rec["發起老師星期"]} ${rec["發起老師節次"]}<br>${rec["發起老師科目班級"] || ""}</small></td>
@@ -156,14 +161,22 @@ async function search() {
       <td>${rec["調課日期說明"] || ""}${rec["原因"] ? ("<br>原因：" + rec["原因"]) : ""}</td>
       <td><span class="status ${statusClass(rec["狀態"])}">${rec["狀態"]}</span></td>
       <td>${rec["核可人"] || ""}${approvedAt ? ("<br>" + approvedAt) : ""}</td>
+      <td>${rec["主任核可人"] || ""}${directorAt ? ("<br>" + directorAt) : ""}</td>
       <td class="no-print"></td>
     `;
     const opCell = tr.lastElementChild;
     if (rec["狀態"] === "待教學組核可") {
       const btn = document.createElement("button");
       btn.className = "small approve";
-      btn.textContent = "核可";
+      btn.textContent = "教學組核可";
       btn.onclick = () => approve(rec["ID"]);
+      opCell.appendChild(btn);
+    }
+    if (rec["狀態"] === "待教務主任核可") {
+      const btn = document.createElement("button");
+      btn.className = "small director";
+      btn.textContent = "教務主任核可";
+      btn.onclick = () => approveDirector(rec["ID"]);
       opCell.appendChild(btn);
     }
     const printBtn = document.createElement("button");
@@ -180,8 +193,16 @@ async function search() {
 async function approve(id) {
   const approver = document.getElementById("approverName").value.trim();
   if (!approver) { alert("請先填寫核可人姓名。"); return; }
-  if (!confirm("確定要核可這筆調課嗎？")) return;
+  if (!confirm("確定要以「教學組」身分核可這筆調課嗎？（下一步會送交教務主任核可）")) return;
   const res = await gasPost("approve", { id, approver });
+  if (res.ok) { search(); } else { alert("核可失敗：" + res.error); }
+}
+
+async function approveDirector(id) {
+  const approver = document.getElementById("approverName").value.trim();
+  if (!approver) { alert("請先填寫核可人姓名（教務主任本人）。"); return; }
+  if (!confirm("確定要以「教務主任」身分核可這筆調課嗎？核可後即完成整個流程。")) return;
+  const res = await gasPost("approveDirector", { id, approver });
   if (res.ok) { search(); } else { alert("核可失敗：" + res.error); }
 }
 
