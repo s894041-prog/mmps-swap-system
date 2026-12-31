@@ -36,6 +36,28 @@
   @media print {
     header, .no-print { display:none !important; }
   }
+
+  /* ---- 單張列印（仿紙本調課單版面） ---- */
+  #printArea { display:none; }
+  body.printing-record > *:not(#printArea) { display:none !important; }
+  body.printing-record #printArea { display:block !important; }
+  .form-sheet { font-family: "標楷體", "DFKai-SB", "微軟正黑體", serif; padding: 20px; max-width: 760px; margin: 0 auto; }
+  .form-sheet h2 { text-align:center; letter-spacing: 4px; margin-bottom: 4px; }
+  .form-sheet .meta-row { display:flex; justify-content:space-between; font-size:.95rem; margin-bottom:14px; }
+  .form-sheet .checkrow span { margin-right: 18px; }
+  .form-sheet table.sheet-table { width:100%; border-collapse:collapse; margin: 14px 0; }
+  .form-sheet table.sheet-table th, .form-sheet table.sheet-table td {
+    border: 1px solid #000; padding: 8px; font-size: .9rem; text-align:center; vertical-align:middle;
+  }
+  .form-sheet table.sheet-table th { background:#eee; }
+  .form-sheet .arrow-cell { font-size:1.3rem; }
+  .form-sheet .note { font-size: .8rem; line-height:1.7; margin-top:16px; }
+  .form-sheet .flow { display:flex; margin-top:22px; border-top:1px solid #000; }
+  .form-sheet .flow > div { flex:1; border-right:1px solid #000; padding:10px; min-height:90px; text-align:center; }
+  .form-sheet .flow > div:last-child { border-right:none; }
+  .form-sheet .flow .role { font-weight:bold; margin-bottom:30px; }
+  .form-sheet .flow .who { font-size:.9rem; }
+  .form-sheet .flow .when { font-size:.75rem; color:#333; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -81,6 +103,8 @@
     <div id="resultWrap"></div>
   </div>
 </main>
+
+<div id="printArea"></div>
 
 <script src="data.js"></script>
 <script>
@@ -182,13 +206,85 @@ async function search() {
     const printBtn = document.createElement("button");
     printBtn.className = "small ghost";
     printBtn.textContent = "列印單張";
-    printBtn.onclick = () => alert("列印格式尚未設定，等紙本單子格式確定後補上這個功能。");
+    printBtn.onclick = () => printRecord(rec);
     opCell.appendChild(printBtn);
     tbody.appendChild(tr);
   });
   wrap.innerHTML = "";
   wrap.appendChild(table);
 }
+
+/** 產生仿紙本「調課單」版面的列印內容，並叫出瀏覽器列印 */
+function printRecord(rec) {
+  const fmtDT = (v) => v ? new Date(v).toLocaleString("zh-TW") : "";
+  const html = `
+    <div class="form-sheet">
+      <h2>臺中市馬鳴國小 調課單</h2>
+      <div class="meta-row">
+        <div>原因：${rec["原因"] || "（未填寫）"}</div>
+        <div>填單日期：${rec["建立時間"] ? new Date(rec["建立時間"]).toLocaleDateString("zh-TW") : ""}</div>
+      </div>
+      <table class="sheet-table">
+        <thead>
+          <tr>
+            <th style="width:16%">任課教師</th>
+            <th style="width:22%">班級 / 課程科目</th>
+            <th style="width:22%">原授課時間<br>（星期．節次）</th>
+            <th style="width:6%"></th>
+            <th style="width:22%">調動（調整）時間<br>（星期．節次）</th>
+            <th style="width:12%">對調教師</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>${rec["發起老師"] || ""}</td>
+            <td>${rec["發起老師科目班級"] || ""}</td>
+            <td>${rec["發起老師星期"] || ""}<br>${rec["發起老師節次"] || ""}</td>
+            <td class="arrow-cell">⇄</td>
+            <td>${rec["對象老師星期"] || ""}<br>${rec["對象老師節次"] || ""}</td>
+            <td>${rec["對象老師"] || ""}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="font-size:.9rem;">調課日期說明：${rec["調課日期說明"] || "（未填寫，請參照實際對調日期）"}</div>
+      ${rec["備註"] ? `<div style="font-size:.9rem; margin-top:6px;">備註：${rec["備註"]}</div>` : ""}
+
+      <div class="note">
+        說明：<br>
+        1. 如欲申請調課之教師請事先提出。<br>
+        2. 會簽流程：填寫教師姓名 → 調課任課教師簽名 → 教務組簽核 → 教務主任簽核。<br>
+        3. 會簽流程目的為使各調課及被調課教師能明瞭所調整之科目及時間，以方便上課。<br>
+        （本單由線上調課系統電子簽核產生，簽核紀錄如下）
+      </div>
+
+      <div class="flow">
+        <div>
+          <div class="role">申請教師</div>
+          <div class="who">${rec["發起老師"] || ""}</div>
+        </div>
+        <div>
+          <div class="role">調課任課教師</div>
+          <div class="who">${rec["對象老師"] || ""}</div>
+          <div class="when">${fmtDT(rec["乙同意時間"])}</div>
+        </div>
+        <div>
+          <div class="role">教務組</div>
+          <div class="who">${rec["核可人"] || ""}</div>
+          <div class="when">${fmtDT(rec["核可時間"])}</div>
+        </div>
+        <div>
+          <div class="role">教務主任</div>
+          <div class="who">${rec["主任核可人"] || ""}</div>
+          <div class="when">${fmtDT(rec["主任核可時間"])}</div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById("printArea").innerHTML = html;
+  document.body.classList.add("printing-record");
+  window.print();
+}
+window.addEventListener("afterprint", () => document.body.classList.remove("printing-record"));
 
 async function approve(id) {
   const approver = document.getElementById("approverName").value.trim();
