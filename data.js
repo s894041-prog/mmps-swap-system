@@ -1,11 +1,17 @@
 // 共用資料：老師名單、節次時間表（沿用代課系統同一份資料，保持一致）
 // 如果學校老師異動，只要改這個檔案就好，兩個頁面都會跟著更新。
 
+// 調課系統的老師名單：只放「課表上有課」的正式老師（代課老師不會互相調課，所以不列在這裡）。
+// 跟代課系統 teacher.html 的「代課教師」下拉選單不是同一份，是比對「請假教師」那份縮小後再加 4 位新老師。
 const TEACHERS = [
-  "洪辰宗", "紀畇莛", "孫寧穗", "陳俞茜", "黃育貞", "楊硯予", "詹于儂", "謝淑娟",
-  "羅梅寧", "朱從瑞", "林沁瑤", "林俐彣", "林桓慶", "林慧芸", "侯駿廉", "紀乃綺",
+  "朱從瑞", "林沁瑤", "林俐彣", "林桓慶", "林慧芸", "侯駿廉", "紀乃綺",
   "黃國城", "黃敬芸", "楊婉瑄", "蔡志益", "戴綿綿", "羅孟倫",
+  "李君珮", "李瑜華", "劉美宏", "張馨如",
 ];
+
+// 下拉選單裡「其他（自行輸入）」的特殊值，選到這個時前端會改用旁邊的文字輸入框
+const OTHER_VALUE = "__other__";
+const OTHER_LABEL = "其他（自行輸入）";
 
 const PERIODS = [
   { name: "早修", time: "07:50~08:20" },
@@ -62,7 +68,7 @@ async function gasPost(action, payload) {
   return res.json();
 }
 
-function fillSelect(select, options, placeholder) {
+function fillSelect(select, options, placeholder, withOther) {
   select.innerHTML = "";
   const ph = document.createElement("option");
   ph.value = "";
@@ -74,4 +80,28 @@ function fillSelect(select, options, placeholder) {
     o.textContent = opt;
     select.appendChild(o);
   });
+  if (withOther) {
+    const o = document.createElement("option");
+    o.value = OTHER_VALUE;
+    o.textContent = OTHER_LABEL;
+    select.appendChild(o);
+  }
+}
+
+/**
+ * 讓一個下拉選單支援「其他（自行輸入）」：選到那個選項時，顯示旁邊的文字輸入框。
+ * selectEl: 下拉選單 DOM；otherInputEl: 旁邊準備好的 <input>（預設要是 display:none 或已隱藏）。
+ */
+function bindOtherInput(selectEl, otherInputEl) {
+  selectEl.addEventListener("change", () => {
+    const isOther = selectEl.value === OTHER_VALUE;
+    otherInputEl.style.display = isOther ? "block" : "none";
+    if (isOther) otherInputEl.focus();
+  });
+}
+
+/** 取得下拉選單目前實際代表的老師姓名：一般情況是選單的值，選「其他」時改用旁邊輸入框的文字 */
+function resolveTeacherValue(selectEl, otherInputEl) {
+  if (selectEl.value === OTHER_VALUE) return otherInputEl.value.trim();
+  return selectEl.value;
 }

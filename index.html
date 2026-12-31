@@ -52,6 +52,7 @@
   <div class="card">
     <label>我是（選自己的名字）</label>
     <select id="meSelect"></select>
+    <input type="text" id="meOther" placeholder="請輸入姓名" style="display:none; margin-top:8px;" />
   </div>
 
   <div class="tabs">
@@ -72,6 +73,7 @@
       <h3 style="margin-top:20px;">要跟誰調、對調哪一節</h3>
       <label>對象老師</label>
       <select id="toTeacher"></select>
+      <input type="text" id="toTeacherOther" placeholder="請輸入姓名" style="display:none; margin-top:8px;" />
       <div class="row2">
         <div><label>星期</label><select id="toWeekday"></select></div>
         <div><label>節次</label><select id="toPeriod"></select></div>
@@ -118,11 +120,15 @@
 
 <script src="data.js"></script>
 <script>
-function me() { return document.getElementById("meSelect").value; }
+function me() { return resolveTeacherValue(document.getElementById("meSelect"), document.getElementById("meOther")); }
 
 function init() {
-  fillSelect(document.getElementById("meSelect"), TEACHERS, "請選擇...");
-  fillSelect(document.getElementById("toTeacher"), TEACHERS, "請選擇...");
+  const meSelect = document.getElementById("meSelect");
+  const toTeacherSelect = document.getElementById("toTeacher");
+  fillSelect(meSelect, TEACHERS, "請選擇...", true);
+  fillSelect(toTeacherSelect, TEACHERS, "請選擇...", true);
+  bindOtherInput(meSelect, document.getElementById("meOther"));
+  bindOtherInput(toTeacherSelect, document.getElementById("toTeacherOther"));
   fillSelect(document.getElementById("fromWeekday"), WEEKDAYS, "請選擇...");
   fillSelect(document.getElementById("toWeekday"), WEEKDAYS, "請選擇...");
   const periodNames = PERIODS.map(p => p.name + "（" + p.time + "）");
@@ -140,17 +146,25 @@ function init() {
   });
 
   const savedMe = localStorage.getItem("mmps_swap_me");
-  if (savedMe) document.getElementById("meSelect").value = savedMe;
-  document.getElementById("meSelect").addEventListener("change", (e) => {
-    localStorage.setItem("mmps_swap_me", e.target.value);
-  });
+  if (savedMe) {
+    if (TEACHERS.includes(savedMe)) {
+      meSelect.value = savedMe;
+    } else {
+      meSelect.value = OTHER_VALUE;
+      const meOther = document.getElementById("meOther");
+      meOther.style.display = "block";
+      meOther.value = savedMe;
+    }
+  }
+  meSelect.addEventListener("change", () => localStorage.setItem("mmps_swap_me", me()));
+  document.getElementById("meOther").addEventListener("input", () => localStorage.setItem("mmps_swap_me", me()));
 }
 
 async function submitCreate() {
   const msg = document.getElementById("createMsg");
-  if (!me()) { msg.textContent = "請先選擇「我是」哪位老師。"; return; }
-  const toTeacher = document.getElementById("toTeacher").value;
-  if (!toTeacher) { msg.textContent = "請選擇對象老師。"; return; }
+  if (!me()) { msg.textContent = "請先選擇（或輸入）「我是」哪位老師。"; return; }
+  const toTeacher = resolveTeacherValue(document.getElementById("toTeacher"), document.getElementById("toTeacherOther"));
+  if (!toTeacher) { msg.textContent = "請選擇（或輸入）對象老師。"; return; }
   if (toTeacher === me()) { msg.textContent = "對象老師不能跟自己相同。"; return; }
   const payload = {
     fromTeacher: me(),
